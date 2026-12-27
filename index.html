@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101522">
+<title>Morioh: Stand Adventure</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101522;color:#fff;font-family:system-ui,Arial}
+#game{display:block;width:100vw;height:100vh;touch-action:none;background:#a8c9b1}
+#hud{position:fixed;left:10px;top:10px;z-index:2;background:#101522dd;border:1px solid #65728b;border-radius:12px;padding:10px 12px;min-width:190px;font-size:13px;box-shadow:0 5px 20px #0005}
+#hud strong{font-size:15px}#xpbar{height:8px;background:#39445a;border-radius:9px;margin-top:6px;overflow:hidden}#xpfill{height:100%;width:0;background:#f4ce62}
+#message{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:3;background:#101522eF;border:1px solid #f4ce62;border-radius:12px;padding:10px 14px;max-width:80vw;text-align:center;font-size:13px}
+#help{position:fixed;right:10px;top:10px;background:#101522cc;border-radius:10px;padding:9px;font-size:12px;max-width:155px}
+#controls{position:fixed;bottom:18px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+#pad{width:142px;height:142px;border-radius:50%;background:#10152266;border:2px solid #ffffff99;position:relative;pointer-events:auto;touch-action:none}
+#knob{position:absolute;width:54px;height:54px;border-radius:50%;background:#f4ce62cc;border:2px solid white;left:42px;top:42px}
+.actions{display:flex;gap:10px;pointer-events:auto}.actions button{width:66px;height:66px;border-radius:50%;border:2px solid white;background:#28344ddd;color:white;font-weight:700;font-size:12px;touch-action:none}
+#panel{position:fixed;inset:0;background:#080d18dd;display:flex;align-items:center;justify-content:center;z-index:5;padding:22px}
+#panel .box{max-width:460px;background:#172238;border:1px solid #7183a5;border-radius:18px;padding:22px;line-height:1.5}
+button{cursor:pointer}#start{background:#f4ce62;color:#1b2030;border:0;border-radius:12px;padding:12px 18px;font-weight:800;font-size:16px}
+@media(min-width:800px){#controls{max-width:900px;margin:auto;left:0;right:0;bottom:25px}#pad{width:120px;height:120px}#knob{left:32px;top:32px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><strong>MORIOH · STAND ADVENTURE</strong><div id="level">Уровень 1 · 0 монет</div><div id="quest">Задание: поговори с исследователем</div><div id="xpbar"><div id="xpfill"></div></div><div id="xptext">0 / 100 XP</div></div>
+<div id="message">Исследуй город и найди исследователя в синем пальто.</div>
+<div id="help">Управление: джойстик — ходьба<br>Удар — атака<br>СТЕНД — особая атака</div>
+<div id="controls"><div id="pad"><div id="knob"></div></div><div class="actions"><button id="hit">УДАР</button><button id="special">СТЕНД</button></div></div>
+<div id="panel"><div class="box"><h2>Морио: приключение стенда</h2><p>Небольшая браузерная демоверсия с городом, заданиями, опытом и боями. Это оригинальная игра, вдохновлённая атмосферой аниме-приключений.</p><p><b>Цель:</b> поговори с исследователем, найди тренировочную цель и получи первый уровень опыта.</p><button id="start">НАЧАТЬ ИГРУ</button></div></div>
+<script>
+(()=>{
+const c=document.getElementById('game'),ctx=c.getContext('2d');
+let W=0,H=0,dpr=1;function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;c.style.width=W+'px';c.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',resize);resize();
+const world={w:1900,h:1400},p={x:900,y:700,r:15,speed:210,dir:0};
+const npc={x:1050,y:570},dummy={x:1200,y:730,hp:3,max:3};
+let xp=0,level=1,coins=0,quest=0,flash=0,toast=0,toastText='',last=0;
+const buildings=[];
+for(let y=120;y<1300;y+=260)for(let x=120;x<1800;x+=330){buildings.push({x,y,w:190+((x+y)%60),h:125+((x*3+y)%50),color:['#d9b99a','#b6c6d7','#d9d4a8','#c6b4c9'][(x+y)%4|0]})}
+const keys={};let joy={x:0,y:0};
+function say(t){toastText=t;toast=3;document.getElementById('message').textContent=t}
+function gain(n){xp+=n;coins+=5;if(xp>=100){xp-=100;level++;say('Новый уровень! Теперь ты уровня '+level+'.')}updateHud()}
+function updateHud(){document.getElementById('level').textContent='Уровень '+level+' · '+coins+' монет';document.getElementById('quest').textContent=['Задание: поговори с исследователем','Задание: победи тренировочную цель','Задание выполнено! Исследуй город.'][Math.min(quest,2)];document.getElementById('xpfill').style.width=(xp)+'%';document.getElementById('xptext').textContent=xp+' / 100 XP'}
+function worldToScreen(x,y){return{x:x-p.x+W/2,y:y-p.y+H/2}}
+function circle(x,y,r,col){ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}
+function draw(){
+ ctx.clearRect(0,0,W,H);ctx.fillStyle='#a8c9b1';ctx.fillRect(0,0,W,H);
+ const camX=p.x-W/2,camY=p.y-H/2;
+ // roads and blocks
+ ctx.fillStyle='#737c82';for(let x=0;x<world.w;x+=330){ctx.fillRect(x-camX,0,54,H)}
+ for(let y=0;y<world.h;y+=260){ctx.fillRect(0,y-camY,W,48)}
+ ctx.strokeStyle='#d8d1a0';ctx.setLineDash([18,18]);ctx.lineWidth=2;
+ for(let x=0;x<world.w;x+=330){ctx.beginPath();ctx.moveTo(x+27-camX,0);ctx.lineTo(x+27-camX,H);ctx.stroke()}
+ for(let y=0;y<world.h;y+=260){ctx.beginPath();ctx.moveTo(0,y+24-camY);ctx.lineTo(W,y+24-camY);ctx.stroke()}ctx.setLineDash([]);
+ for(const b of buildings){let x=b.x-camX,y=b.y-camY;if(x<-250||y<-200||x>W+50||y>H+50)continue;ctx.fillStyle='#52616a';ctx.fillRect(x+7,y+9,b.w,b.h);ctx.fillStyle=b.color;ctx.fillRect(x,y,b.w,b.h);ctx.fillStyle='#657c8c';ctx.fillRect(x+10,y+12,b.w-20,14);for(let wx=x+20;wx<x+b.w-15;wx+=42){ctx.fillStyle='#86c4d5';ctx.fillRect(wx,y+40,20,25)}}
+ // quest NPC
+ let n=worldToScreen(npc.x,npc.y);circle(n.x,n.y+8,18,'#27364a');ctx.fillStyle='#254d83';ctx.fillRect(n.x-12,n.y-12,24,30);circle(n.x,n.y-19,10,'#e9bd98');ctx.fillStyle='white';ctx.font='12px system-ui';ctx.fillText('Исследователь',n.x-42,n.y-36);
+ // dummy
+ let d=worldToScreen(dummy.x,dummy.y);circle(d.x,d.y+8,18,'#39414c');ctx.fillStyle='#c45b4d';ctx.fillRect(d.x-13,d.y-17,26,33);circle(d.x,d.y-24,10,'#e7b78f');ctx.fillStyle='#fff';ctx.fillText('Цель '+dummy.hp+'/'+dummy.max,d.x-27,d.y-42);
+ // player
+ let s=worldToScreen(p.x,p.y);circle(s.x,s.y+11,16,'#0004');ctx.fillStyle='#25365c';ctx.fillRect(s.x-12,s.y-12,24,31);circle(s.x,s.y-19,11,'#f0c49c');ctx.fillStyle='#f4ce62';ctx.beginPath();ctx.moveTo(s.x-12,s.y-25);ctx.lineTo(s.x-7,s.y-39);ctx.lineTo(s.x+8,s.y-34);ctx.lineTo(s.x+13,s.y-23);ctx.fill();
+ // stand ghost
+ let stx=s.x+Math.cos(p.dir)*34,sty=s.y+Math.sin(p.dir)*34-4;circle(stx,sty,13,'#b58af2cc');circle(stx,sty-15,8,'#d5b7ff');
+ // edge
+ }
+function attack(power){let dx=dummy.x-p.x,dy=dummy.y-p.y;if(Math.hypot(dx,dy)<105){dummy.hp-=power;flash=.18;if(dummy.hp<=0){dummy.hp=dummy.max;if(quest===1){quest=2;say('Отлично! Задание выполнено: +50 XP.')}else say('Тренировочная цель побеждена! +35 XP');gain(power===2?50:35);updateHud()}}else say('Подойди ближе к тренировочной цели.')}
+function loop(t){let dt=Math.min((t-last)/1000||0,.04);last=t;let ax=joy.x+(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0),ay=joy.y+(keys.ArrowDown||keys.s?1:0)-(keys.ArrowUp||keys.w?1:0);let m=Math.hypot(ax,ay);if(m){ax/=m;ay/=m;p.x=Math.max(30,Math.min(world.w-30,p.x+ax*p.speed*dt));p.y=Math.max(30,Math.min(world.h-30,p.y+ay*p.speed*dt));p.dir=Math.atan2(ay,ax)}
+ if(quest===0&&Math.hypot(p.x-npc.x,p.y-npc.y)<65){quest=1;say('Исследователь: Город полон загадок. Проверь свои силы у тренировочной цели! +20 XP');gain(20);updateHud()}
+ if(flash>0)flash-=dt;draw();if(flash>0){ctx.fillStyle='#fff5';ctx.fillRect(0,0,W,H)}requestAnimationFrame(loop)}
+document.getElementById('start').onclick=()=>document.getElementById('panel').style.display='none';
+document.getElementById('hit').onpointerdown=e=>{e.preventDefault();attack(1)};
+document.getElementById('special').onpointerdown=e=>{e.preventDefault();attack(2)};
+addEventListener('keydown',e=>{keys[e.key]=true});addEventListener('keyup',e=>{keys[e.key]=false});
+const pad=document.getElementById('pad'),knob=document.getElementById('knob');let active=false;
+function moveJoy(e){let r=pad.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,len=Math.hypot(dx,dy),max=45;if(len>max){dx=dx/len*max;dy=dy/len*max}joy.x=dx/max;joy.y=dy/max;knob.style.transform=`translate(${dx}px,${dy}px)`}
+pad.onpointerdown=e=>{active=true;pad.setPointerCapture(e.pointerId);moveJoy(e)};pad.onpointermove=e=>{if(active)moveJoy(e)};pad.onpointerup=pad.onpointercancel=()=>{active=false;joy.x=joy.y=0;knob.style.transform='translate(0,0)'};
+updateHud();requestAnimationFrame(loop);
+})();
+</script>
+</body></html>
